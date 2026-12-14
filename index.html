@@ -1,0 +1,1274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0f1115">
+<title>Focus Cockpit</title>
+
+<style>
+/* ==========================================================================
+   Focus Cockpit — design tokens
+   ========================================================================== */
+
+/* Registered so the accent colour can animate smoothly between modes. */
+@property --accent {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #7c9cff;
+}
+
+:root {
+  --bg: #0f1115;
+  --panel: #151922;
+  --panel-2: #1a1f2a;
+  --border: #232a36;
+  --border-strong: #303949;
+  --text: #e7eaf0;
+  --muted: #8a93a3;
+  --dim: #5b6475;
+  --accent: #7c9cff;
+  --danger: #f87171;
+  --radius: 16px;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --ease: cubic-bezier(.2, .7, .2, 1);
+  transition: --accent .6s var(--ease);
+}
+
+/* Each timer mode gets its own accent colour. */
+body[data-mode="short"] { --accent: #5eead4; }
+body[data-mode="long"]  { --accent: #c4a7ff; }
+
+/* ==========================================================================
+   Base
+   ========================================================================== */
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background:
+    radial-gradient(900px 500px at 15% -10%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 60%),
+    var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+
+/* ==========================================================================
+   Layout
+   ========================================================================== */
+.app {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 24px 20px 56px;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+  letter-spacing: .02em;
+}
+.brand-dot {
+  width: 10px; height: 10px; border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 14px var(--accent);
+}
+.hint {
+  color: var(--dim);
+  font-size: 12.5px;
+  font-family: var(--mono);
+}
+kbd {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  padding: 1px 6px;
+  border: 1px solid var(--border-strong);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  color: var(--muted);
+  background: var(--panel);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.col { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+
+@media (max-width: 860px) {
+  .grid { grid-template-columns: 1fr; }
+  .hint { display: none; }
+}
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 22px;
+}
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.card-title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .12em;
+  color: var(--muted);
+}
+
+/* ==========================================================================
+   Timer
+   ========================================================================== */
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 4px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.tab {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 8px 6px;
+  border-radius: 9px;
+  font-size: 13.5px;
+  transition: background .25s var(--ease), color .25s var(--ease);
+}
+.tab:hover { color: var(--text); }
+.tab[aria-selected="true"] {
+  background: var(--panel-2);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.dial {
+  position: relative;
+  width: min(300px, 78vw);
+  aspect-ratio: 1;
+  margin: 26px auto 22px;
+}
+.dial svg { width: 100%; height: 100%; display: block; transform: rotate(-90deg); }
+.ring-track { fill: none; stroke: var(--border); stroke-width: 6; }
+.ring-bar {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 6;
+  stroke-linecap: round;
+  transition: stroke-dashoffset .35s linear, stroke .6s var(--ease);
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 55%, transparent));
+}
+.dial-center {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  gap: 4px;
+  text-align: center;
+}
+.time {
+  font-family: var(--mono);
+  font-size: clamp(2.8rem, 12vw, 3.9rem);
+  font-weight: 500;
+  letter-spacing: -.02em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.status {
+  font-family: var(--mono);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: .18em;
+  color: var(--muted);
+}
+.status[data-state="running"] { color: var(--accent); }
+.next {
+  font-size: 12px;
+  color: var(--dim);
+}
+
+.controls {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 1fr;
+  gap: 10px;
+}
+.btn {
+  border: 1px solid var(--border-strong);
+  background: var(--panel-2);
+  border-radius: 11px;
+  padding: 11px 14px;
+  font-weight: 500;
+  transition: transform .15s var(--ease), background .25s var(--ease),
+              border-color .25s var(--ease), opacity .25s var(--ease), color .25s var(--ease);
+}
+.btn:hover:not(:disabled) { border-color: var(--muted); }
+.btn:active:not(:disabled) { transform: translateY(1px) scale(.985); }
+.btn:disabled { opacity: .38; cursor: not-allowed; }
+.btn-primary {
+  background: var(--accent);
+  border-color: transparent;
+  color: #0b0d12;
+  font-weight: 600;
+}
+.btn-primary:hover:not(:disabled) { border-color: transparent; filter: brightness(1.08); }
+
+.session-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 13px;
+}
+.dots { display: flex; gap: 6px; }
+.dot {
+  width: 9px; height: 9px; border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  transition: background .3s var(--ease), border-color .3s var(--ease);
+}
+.dot.on { background: var(--accent); border-color: var(--accent); }
+
+/* Collapsible duration settings */
+details.settings { margin-top: 14px; }
+details.settings summary {
+  cursor: pointer;
+  list-style: none;
+  color: var(--muted);
+  font-size: 13px;
+  user-select: none;
+}
+details.settings summary::-webkit-details-marker { display: none; }
+details.settings summary::before { content: "＋ "; font-family: var(--mono); }
+details.settings[open] summary::before { content: "－ "; }
+details.settings summary:hover { color: var(--text); }
+.settings-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-top: 12px;
+}
+.field { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
+.field input {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 8px 10px;
+  font-family: var(--mono);
+  color: var(--text);
+  transition: border-color .2s var(--ease);
+}
+.field input:focus { outline: none; border-color: var(--accent); }
+
+/* ==========================================================================
+   Mixer
+   ========================================================================== */
+.power {
+  display: inline-flex; align-items: center; gap: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--panel-2);
+  border-radius: 999px;
+  padding: 5px 13px 5px 10px;
+  font-size: 12.5px;
+  color: var(--muted);
+  transition: all .25s var(--ease);
+}
+.power::before {
+  content: ""; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--dim); transition: all .25s var(--ease);
+}
+.power[aria-pressed="true"] { color: var(--text); border-color: var(--accent); }
+.power[aria-pressed="true"]::before { background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+
+.mix-row {
+  display: grid;
+  grid-template-columns: minmax(88px, 130px) 1fr 34px;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 0;
+  border-top: 1px solid var(--border);
+}
+.mix-row:first-of-type { border-top: 0; padding-top: 0; }
+.mix-name { font-size: 14px; line-height: 1.25; }
+.mix-desc { font-size: 11.5px; color: var(--dim); }
+.mix-row.is-muted .mix-name { color: var(--dim); }
+.mix-row.is-muted input[type="range"] { opacity: .4; }
+
+.icon-btn {
+  display: inline-grid; place-items: center;
+  width: 34px; height: 34px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 9px;
+  transition: all .2s var(--ease);
+}
+.icon-btn:hover { color: var(--text); background: var(--panel-2); border-color: var(--border); }
+.icon-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.icon-btn[aria-pressed="true"] { color: var(--danger); }
+
+/* Range sliders */
+input[type="range"] {
+  -webkit-appearance: none; appearance: none;
+  width: 100%; height: 22px;
+  background: transparent;
+  cursor: pointer;
+  --pct: 0%;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px; border-radius: 4px;
+  background: linear-gradient(to right, var(--accent) var(--pct), var(--border-strong) var(--pct));
+}
+input[type="range"]::-moz-range-track {
+  height: 4px; border-radius: 4px; background: var(--border-strong);
+}
+input[type="range"]::-moz-range-progress {
+  height: 4px; border-radius: 4px; background: var(--accent);
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none;
+  width: 14px; height: 14px; margin-top: -5px;
+  border-radius: 50%; background: var(--text); border: 0;
+  box-shadow: 0 0 0 3px var(--panel);
+  transition: transform .15s var(--ease);
+}
+input[type="range"]::-moz-range-thumb {
+  width: 14px; height: 14px; border-radius: 50%;
+  background: var(--text); border: 0;
+  box-shadow: 0 0 0 3px var(--panel);
+}
+input[type="range"]:hover::-webkit-slider-thumb { transform: scale(1.2); }
+
+.master-row {
+  display: grid;
+  grid-template-columns: minmax(88px, 130px) 1fr 34px;
+  gap: 12px; align-items: center;
+  margin-top: 6px; padding-top: 14px;
+  border-top: 1px dashed var(--border-strong);
+  font-size: 13px; color: var(--muted);
+}
+.master-val { font-family: var(--mono); font-size: 12px; text-align: right; color: var(--dim); }
+
+@media (max-width: 440px) {
+  .mix-row, .master-row { grid-template-columns: 1fr 34px; }
+  .mix-row input[type="range"], .master-row input[type="range"] { grid-column: 1 / -1; grid-row: 2; }
+  .master-val { display: none; }
+}
+
+/* ==========================================================================
+   Tasks
+   ========================================================================== */
+.task-form { display: flex; gap: 8px; margin-bottom: 14px; }
+.task-form input {
+  flex: 1; min-width: 0;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 11px 13px;
+  transition: border-color .2s var(--ease);
+}
+.task-form input::placeholder { color: var(--dim); }
+.task-form input:focus { outline: none; border-color: var(--accent); }
+
+.task-list { list-style: none; margin: 0; padding: 0; }
+.task {
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 4px;
+  border-top: 1px solid var(--border);
+  animation: pop .3s var(--ease);
+}
+.task:first-child { border-top: 0; }
+@keyframes pop { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+
+.check { position: relative; display: inline-flex; flex: none; cursor: pointer; }
+.check input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.check .box {
+  width: 18px; height: 18px; border-radius: 6px;
+  border: 1.5px solid var(--border-strong);
+  display: grid; place-items: center;
+  transition: all .2s var(--ease);
+}
+.check .box::after {
+  content: ""; width: 9px; height: 5px;
+  border-left: 2px solid #0b0d12; border-bottom: 2px solid #0b0d12;
+  transform: rotate(-45deg) scale(0) translateY(-1px);
+  transition: transform .2s var(--ease);
+}
+.check input:checked + .box { background: var(--accent); border-color: var(--accent); }
+.check input:checked + .box::after { transform: rotate(-45deg) scale(1) translateY(-1px); }
+.check input:focus-visible + .box { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.task-text {
+  flex: 1; min-width: 0;
+  overflow-wrap: anywhere;
+  transition: color .25s var(--ease);
+}
+.task.done .task-text { color: var(--dim); text-decoration: line-through; text-decoration-color: var(--dim); }
+.task .del { opacity: 0; width: 30px; height: 30px; }
+.task:hover .del, .task .del:focus-visible { opacity: 1; }
+.task .del:hover { color: var(--danger); }
+@media (hover: none) { .task .del { opacity: .7; } }
+
+.empty { text-align: center; color: var(--dim); padding: 26px 0 14px; font-size: 13.5px; }
+.task-foot {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-top: 12px; padding-top: 12px;
+  border-top: 1px solid var(--border);
+  font-size: 12.5px; color: var(--muted);
+}
+.link-btn { background: none; border: 0; padding: 2px 4px; color: var(--muted); font-size: 12.5px; }
+.link-btn:hover:not(:disabled) { color: var(--text); text-decoration: underline; }
+.link-btn:disabled { opacity: .35; cursor: default; }
+
+/* ==========================================================================
+   Toast
+   ========================================================================== */
+.toast {
+  position: fixed; left: 50%; bottom: 24px;
+  transform: translate(-50%, 20px);
+  background: var(--panel-2);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  padding: 10px 18px;
+  font-size: 13.5px;
+  opacity: 0; pointer-events: none;
+  transition: opacity .3s var(--ease), transform .3s var(--ease);
+  z-index: 10;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; }
+}
+</style>
+</head>
+
+<body data-mode="focus">
+<div class="app">
+
+  <header class="topbar">
+    <div class="brand"><span class="brand-dot" aria-hidden="true"></span>Focus Cockpit</div>
+    <div class="hint"><kbd>Space</kbd> start / pause · <kbd>R</kbd> reset</div>
+  </header>
+
+  <main class="grid">
+
+    <!-- ============================ LEFT COLUMN ============================ -->
+    <div class="col">
+
+      <!-- Pomodoro timer -->
+      <section class="card" aria-label="Pomodoro timer">
+        <div class="tabs" role="tablist" aria-label="Timer mode">
+          <button class="tab" role="tab" data-mode="focus">Focus</button>
+          <button class="tab" role="tab" data-mode="short">Short break</button>
+          <button class="tab" role="tab" data-mode="long">Long break</button>
+        </div>
+
+        <div class="dial" role="timer" aria-label="Time remaining">
+          <svg viewBox="0 0 280 280" aria-hidden="true">
+            <circle class="ring-track" cx="140" cy="140" r="128"></circle>
+            <circle class="ring-bar" id="ring" cx="140" cy="140" r="128"></circle>
+          </svg>
+          <div class="dial-center">
+            <div class="time" id="time">25:00</div>
+            <div class="status" id="status" data-state="idle">Ready</div>
+            <div class="next" id="next"></div>
+          </div>
+        </div>
+
+        <div class="controls">
+          <button class="btn btn-primary" id="btn-start">Start</button>
+          <button class="btn" id="btn-pause">Pause</button>
+          <button class="btn" id="btn-reset">Reset</button>
+        </div>
+
+        <div class="session-row">
+          <span id="session-label">0 focus sessions today</span>
+          <span class="dots" id="dots" aria-hidden="true">
+            <i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i>
+          </span>
+        </div>
+
+        <details class="settings">
+          <summary>Customize durations</summary>
+          <div class="settings-grid">
+            <label class="field">Focus (min)
+              <input type="number" id="set-focus" min="1" max="180" step="1" inputmode="numeric">
+            </label>
+            <label class="field">Short break (min)
+              <input type="number" id="set-short" min="1" max="60" step="1" inputmode="numeric">
+            </label>
+            <label class="field">Long break (min)
+              <input type="number" id="set-long" min="1" max="90" step="1" inputmode="numeric">
+            </label>
+          </div>
+        </details>
+      </section>
+
+      <!-- Ambient sound mixer -->
+      <section class="card" aria-label="Ambient sound mixer">
+        <div class="card-head">
+          <h2 class="card-title">Ambience</h2>
+          <button class="power" id="mix-power" aria-pressed="false">Sound off</button>
+        </div>
+        <div id="mix-rows"></div>
+        <div class="master-row">
+          <label for="mix-master">Master volume</label>
+          <input type="range" id="mix-master" min="0" max="100" value="80" aria-label="Master volume">
+          <span class="master-val" id="mix-master-val">80</span>
+        </div>
+      </section>
+    </div>
+
+    <!-- ============================ RIGHT COLUMN =========================== -->
+    <div class="col">
+      <section class="card" aria-label="Tasks">
+        <div class="card-head">
+          <h2 class="card-title">Tasks</h2>
+        </div>
+
+        <form class="task-form" id="task-form" autocomplete="off">
+          <input type="text" id="task-input" placeholder="What are you working on?" maxlength="200" aria-label="New task">
+          <button class="btn btn-primary" type="submit">Add</button>
+        </form>
+
+        <ul class="task-list" id="task-list"></ul>
+        <div class="empty" id="task-empty">Nothing here yet. Add your first task.</div>
+
+        <div class="task-foot">
+          <span id="task-count">0 remaining</span>
+          <button class="link-btn" id="task-clear" type="button">Clear completed</button>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+/* ============================================================================
+   Focus Cockpit — single-file app (no external dependencies)
+   Modules:  Store · Mixer (Web Audio) · Chime · Timer · Tasks · Keyboard
+   ============================================================================ */
+(() => {
+  'use strict';
+
+  /* ---------- Small helpers ------------------------------------------------ */
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+  const num = (v, fallback) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Number(v) : fallback);
+
+  /** localStorage wrapper: JSON in/out, never throws (private mode, quota, etc.). */
+  const Store = {
+    prefix: 'focusCockpit.',
+    get(key, fallback) {
+      try {
+        const raw = localStorage.getItem(this.prefix + key);
+        return raw == null ? fallback : JSON.parse(raw);
+      } catch { return fallback; }
+    },
+    set(key, value) {
+      try { localStorage.setItem(this.prefix + key, JSON.stringify(value)); } catch { /* ignore */ }
+    }
+  };
+
+  /** Brief message at the bottom of the screen. */
+  const toastEl = $('#toast');
+  let toastTimer = null;
+  function toast(message) {
+    toastEl.textContent = message;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 3200);
+  }
+
+  /* ==========================================================================
+     MIXER — procedural ambience with the Web Audio API
+     No audio files: every sound is generated from random numbers + filters.
+     ========================================================================== */
+  const Mixer = (() => {
+    let ctx = null;          // AudioContext (created lazily on a user gesture)
+    let master = null;       // master gain
+    let graphBuilt = false;  // channel graphs are built on first "power on"
+    let buffers = {};        // pre-rendered looping noise buffers
+    const nodes = {};        // per-channel { gain, hooks }
+    let on = false;          // ambience power state (never persisted: always starts off)
+
+    /* ----- Noise buffer generation ------------------------------------------
+       white: flat spectrum.  pink: -3 dB/oct (Paul Kellet filter).
+       brown: -6 dB/oct (integrated white noise).
+       The loop seam is hidden with an equal-power crossfade so it never clicks. */
+    function makeNoise(type, seconds = 8) {
+      const rate = ctx.sampleRate;
+      const len = Math.floor(seconds * rate);
+      const fade = Math.floor(0.3 * rate);
+      const raw = new Float32Array(len + fade);
+
+      let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0, brown = 0;
+      for (let i = 0; i < raw.length; i++) {
+        const w = Math.random() * 2 - 1;
+        if (type === 'white') {
+          raw[i] = w;
+        } else if (type === 'pink') {
+          b0 = 0.99886 * b0 + w * 0.0555179;
+          b1 = 0.99332 * b1 + w * 0.0750759;
+          b2 = 0.96900 * b2 + w * 0.1538520;
+          b3 = 0.86650 * b3 + w * 0.3104856;
+          b4 = 0.55000 * b4 + w * 0.5329522;
+          b5 = -0.7616 * b5 - w * 0.0168980;
+          raw[i] = b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362;
+          b6 = w * 0.115926;
+        } else { // brown
+          brown = (brown + 0.02 * w) / 1.02;
+          raw[i] = brown;
+        }
+      }
+
+      // Normalise to a consistent peak level.
+      let peak = 0;
+      for (let i = 0; i < raw.length; i++) peak = Math.max(peak, Math.abs(raw[i]));
+      const scale = 0.9 / (peak || 1);
+
+      const buffer = ctx.createBuffer(1, len, rate);
+      const out = buffer.getChannelData(0);
+      for (let i = 0; i < len; i++) out[i] = raw[i] * scale;
+      // Blend the first `fade` samples with the "overflow" tail that follows the loop end.
+      for (let i = 0; i < fade; i++) {
+        const t = (i / fade) * Math.PI / 2;
+        out[i] = raw[i] * scale * Math.sin(t) + raw[len + i] * scale * Math.cos(t);
+      }
+      return buffer;
+    }
+
+    /* ----- Tiny node factories ---------------------------------------------- */
+    const filter = (type, freq, q = 0.707) => {
+      const f = ctx.createBiquadFilter();
+      f.type = type; f.frequency.value = freq; f.Q.value = q;
+      return f;
+    };
+    const gain = (v) => { const g = ctx.createGain(); g.gain.value = v; return g; };
+    /** A looping source starting at a random offset so layers never phase-lock. */
+    const loop = (buffer) => {
+      const s = ctx.createBufferSource();
+      s.buffer = buffer; s.loop = true;
+      s.start(0, Math.random() * buffer.duration);
+      return s;
+    };
+
+    /* ----- Channel builders: each connects its sound into `out` -------------- */
+
+    // Rain: band-shaped pink noise + airy high "mist", slowly swelling.
+    function buildRain(out) {
+      const body = gain(0.85);
+      loop(buffers.pink).connect(filter('highpass', 320)).connect(filter('lowpass', 6500)).connect(body).connect(out);
+
+      const mist = gain(0.10);
+      loop(buffers.white).connect(filter('highpass', 5200)).connect(mist).connect(out);
+
+      // Very slow amplitude drift (like gusts changing the intensity).
+      const lfo = ctx.createOscillator();
+      lfo.frequency.value = 0.12;
+      const depth = gain(0.14);
+      lfo.connect(depth).connect(body.gain);
+      lfo.start();
+    }
+
+    // Deep rumble: brown noise squeezed below ~130 Hz.
+    function buildRumble(out) {
+      const lp = filter('lowpass', 130, 0.8);
+      loop(buffers.brown).connect(lp).connect(out);
+      // Gentle movement in the cutoff keeps it from sounding static.
+      const lfo = ctx.createOscillator();
+      lfo.frequency.value = 0.07;
+      const depth = gain(35);
+      lfo.connect(depth).connect(lp.frequency);
+      lfo.start();
+    }
+
+    // Soft static: white noise with the harsh top and rumbly bottom removed.
+    function buildStatic(out) {
+      loop(buffers.white)
+        .connect(filter('highpass', 180))
+        .connect(filter('lowpass', 3800))
+        .connect(out);
+    }
+
+    // Mechanical keystrokes: scheduled bursts of short filtered noise ticks + a soft thock.
+    function buildKeys(out) {
+      let timer = null;
+
+      /** One key press (down-stroke) followed by a quieter release click. */
+      function key(time, heavy) {
+        const amp = (0.45 + Math.random() * 0.5) * (heavy ? 1.15 : 1);
+
+        // Click: ~35 ms burst of band-passed white noise.
+        const click = (t, a, freq) => {
+          const src = ctx.createBufferSource();
+          src.buffer = buffers.white;
+          const bp = filter('bandpass', freq, 1.1);
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.0001, t);
+          g.gain.exponentialRampToValueAtTime(a, t + 0.002);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + 0.04);
+          src.connect(bp).connect(g).connect(out);
+          src.start(t, Math.random() * 4, 0.06);
+        };
+        click(time, amp, 1900 + Math.random() * 2400);
+
+        // Thock: short low sine "body" of the keycap bottoming out.
+        const osc = ctx.createOscillator();
+        const og = ctx.createGain();
+        osc.type = 'sine';
+        const base = heavy ? 95 : 130 + Math.random() * 60;
+        osc.frequency.setValueAtTime(base * 1.5, time);
+        osc.frequency.exponentialRampToValueAtTime(base, time + 0.04);
+        og.gain.setValueAtTime(0.0001, time);
+        og.gain.exponentialRampToValueAtTime(amp * 0.9, time + 0.004);
+        og.gain.exponentialRampToValueAtTime(0.0001, time + 0.07);
+        osc.connect(og).connect(out);
+        osc.start(time);
+        osc.stop(time + 0.09);
+
+        // Key release: higher, quieter, a little later.
+        click(time + 0.07 + Math.random() * 0.03, amp * 0.35, 3200 + Math.random() * 1800);
+      }
+
+      /** Schedule a few seconds of "typing", then rest before the next burst. */
+      function burst() {
+        const count = 4 + Math.floor(Math.random() * 11);
+        let t = ctx.currentTime + 0.05;
+        for (let i = 0; i < count; i++) {
+          key(t, i === count - 1 && Math.random() < 0.5);      // occasional heavy final key (space / enter)
+          t += 0.07 + Math.random() * 0.15 + (Math.random() < 0.12 ? 0.28 : 0); // human rhythm + hesitations
+        }
+        const wait = (t - ctx.currentTime) * 1000 + 700 + Math.random() * 3300;
+        timer = setTimeout(burst, wait);
+      }
+
+      return {
+        start() { if (!timer) burst(); },
+        stop()  { clearTimeout(timer); timer = null; }
+      };
+    }
+
+    /* ----- Channel definitions + persisted state ---------------------------- */
+    const DEFS = [
+      { id: 'rain',   name: 'Rain',        desc: 'Pink noise + mist',  trim: 0.85, build: buildRain   },
+      { id: 'rumble', name: 'Deep rumble', desc: 'Brown noise, low',   trim: 1.6,  build: buildRumble },
+      { id: 'static', name: 'Soft static', desc: 'Filtered white',     trim: 0.32, build: buildStatic },
+      { id: 'keys',   name: 'Keystrokes',  desc: 'Mechanical clicks',  trim: 0.75, build: buildKeys   }
+    ];
+
+    const saved = Store.get('mixer', {});
+    const state = { master: clamp(num(saved.master, 80), 0, 100), ch: {} };
+    DEFS.forEach(d => {
+      const s = (saved.ch && saved.ch[d.id]) || {};
+      state.ch[d.id] = { vol: clamp(num(s.vol, 0), 0, 100), muted: !!s.muted };
+    });
+    const persist = () => Store.set('mixer', state);
+
+    // Perceptual volume curve: slider position -> linear gain.
+    const curve = (v) => Math.pow(v / 100, 2);
+
+    /* ----- Context lifecycle ------------------------------------------------ */
+    /** Create (once) and resume the AudioContext. Must be called from a user gesture. */
+    function context() {
+      if (!ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        ctx = new AC();
+      }
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      return ctx;
+    }
+
+    function buildGraph() {
+      if (graphBuilt || !context()) return;
+      buffers = { white: makeNoise('white'), pink: makeNoise('pink'), brown: makeNoise('brown') };
+
+      master = ctx.createGain();
+      master.gain.value = 0;
+      const limiter = ctx.createDynamicsCompressor(); // protects ears when layers stack up
+      master.connect(limiter).connect(ctx.destination);
+
+      DEFS.forEach(d => {
+        const g = ctx.createGain();
+        g.gain.value = 0;
+        g.connect(master);
+        nodes[d.id] = { gain: g, hooks: d.build(g) || {} };
+      });
+      graphBuilt = true;
+    }
+
+    /** Push the current UI state into the audio graph (smoothly, to avoid zipper noise). */
+    function apply() {
+      if (!graphBuilt) return;
+      const t = ctx.currentTime;
+      master.gain.setTargetAtTime(on ? curve(state.master) * 0.9 : 0, t, 0.08);
+      DEFS.forEach(d => {
+        const s = state.ch[d.id];
+        const audible = on && !s.muted && s.vol > 0;
+        nodes[d.id].gain.gain.setTargetAtTime(audible ? curve(s.vol) * d.trim : 0, t, 0.06);
+        const h = nodes[d.id].hooks;
+        if (audible) h.start && h.start(); else h.stop && h.stop();
+      });
+    }
+
+    /* ----- UI --------------------------------------------------------------- */
+    const SVG_ON  = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
+    const SVG_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="m16 9 5 6"/><path d="m21 9-5 6"/></svg>';
+
+    const rowsEl = $('#mix-rows');
+    const powerBtn = $('#mix-power');
+    const masterEl = $('#mix-master');
+    const masterVal = $('#mix-master-val');
+
+    const paintRange = (el) => el.style.setProperty('--pct', ((el.value - el.min) / (el.max - el.min)) * 100 + '%');
+
+    DEFS.forEach(d => {
+      const s = state.ch[d.id];
+      const row = document.createElement('div');
+      row.className = 'mix-row';
+      row.dataset.ch = d.id;
+      row.innerHTML = `
+        <div><div class="mix-name">${d.name}</div><div class="mix-desc">${d.desc}</div></div>
+        <input type="range" min="0" max="100" value="${s.vol}" aria-label="${d.name} volume">
+        <button class="icon-btn" type="button" aria-label="Mute ${d.name}" aria-pressed="false"></button>`;
+      rowsEl.appendChild(row);
+      d.row = row;
+    });
+
+    function paintRow(d) {
+      const s = state.ch[d.id];
+      const range = $('input', d.row);
+      const btn = $('button', d.row);
+      range.value = s.vol;
+      paintRange(range);
+      btn.setAttribute('aria-pressed', String(s.muted));
+      btn.innerHTML = s.muted ? SVG_OFF : SVG_ON;
+      d.row.classList.toggle('is-muted', s.muted);
+    }
+
+    function paintPower() {
+      powerBtn.setAttribute('aria-pressed', String(on));
+      powerBtn.textContent = on ? 'Sound on' : 'Sound off';
+    }
+
+    function setPower(next) {
+      on = next;
+      if (on) {
+        buildGraph();
+        // First time with every slider at zero? Start with a gentle rain so "on" isn't silent.
+        if (DEFS.every(d => state.ch[d.id].vol === 0)) {
+          state.ch.rain.vol = 40; state.ch.rain.muted = false;
+          paintRow(DEFS[0]); persist();
+        }
+      }
+      paintPower();
+      apply();
+    }
+
+    DEFS.forEach(d => {
+      paintRow(d);
+      const range = $('input', d.row);
+      const btn = $('button', d.row);
+
+      range.addEventListener('input', () => {
+        const s = state.ch[d.id];
+        s.vol = Number(range.value);
+        if (s.vol > 0) s.muted = false;       // dragging a slider implies "I want to hear this"
+        paintRow(d);
+        if (s.vol > 0 && !on) setPower(true); else apply();
+        persist();
+      });
+
+      btn.addEventListener('click', () => {
+        const s = state.ch[d.id];
+        s.muted = !s.muted;
+        paintRow(d);
+        if (!s.muted && s.vol > 0 && !on) setPower(true); else apply();
+        persist();
+      });
+    });
+
+    masterEl.value = state.master;
+    paintRange(masterEl);
+    masterVal.textContent = state.master;
+    masterEl.addEventListener('input', () => {
+      state.master = Number(masterEl.value);
+      masterVal.textContent = state.master;
+      paintRange(masterEl);
+      apply();
+      persist();
+    });
+
+    powerBtn.addEventListener('click', () => setPower(!on));
+    paintPower();
+
+    return { context };
+  })();
+
+  /* ==========================================================================
+     CHIME — soft three-note bell when a timer finishes
+     ========================================================================== */
+  function chime() {
+    const c = Mixer.context();
+    if (!c) return;
+    const out = c.createGain();
+    out.gain.value = 0.2;
+    out.connect(c.destination);
+
+    const t0 = c.currentTime + 0.03;
+    // E5 → A5 → E6, each with a faint octave overtone for a bell-like timbre.
+    [[659.25, 0], [880.0, 0.17], [1318.5, 0.34]].forEach(([freq, delay]) => {
+      [[1, 1], [2, 0.18]].forEach(([mult, level]) => {
+        const osc = c.createOscillator();
+        const g = c.createGain();
+        const t = t0 + delay;
+        osc.type = 'sine';
+        osc.frequency.value = freq * mult;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(level, t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 1.7);
+        osc.connect(g).connect(out);
+        osc.start(t);
+        osc.stop(t + 1.8);
+      });
+    });
+  }
+
+  /* ==========================================================================
+     TIMER — Pomodoro with customisable durations
+     Uses an absolute end timestamp, so it stays accurate even when the tab is
+     throttled in the background.
+     ========================================================================== */
+  const Timer = (() => {
+    const MODES = {
+      focus: { label: 'Focus',       limits: [1, 180], def: 25 },
+      short: { label: 'Short break', limits: [1, 60],  def: 5  },
+      long:  { label: 'Long break',  limits: [1, 90],  def: 15 }
+    };
+    const CIRC = 2 * Math.PI * 128;      // ring circumference (r = 128)
+
+    // --- persisted durations (minutes)
+    const savedDur = Store.get('durations', {});
+    const durations = {};
+    for (const k in MODES) {
+      const [lo, hi] = MODES[k].limits;
+      durations[k] = clamp(Math.round(num(savedDur[k], MODES[k].def)), lo, hi);
+    }
+
+    // --- persisted per-day focus session count
+    const todayKey = () => {
+      const d = new Date();
+      return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+    };
+    let sessions = (() => {
+      const s = Store.get('sessions', null);
+      return s && s.date === todayKey() ? Math.max(0, num(s.count, 0)) : 0;
+    })();
+
+    // --- runtime state
+    let mode = 'focus';
+    let total = durations.focus * 60000;
+    let remaining = total;
+    let running = false;
+    let endAt = 0;
+    let interval = null;
+
+    // --- DOM
+    const els = {
+      time: $('#time'), status: $('#status'), next: $('#next'), ring: $('#ring'),
+      start: $('#btn-start'), pause: $('#btn-pause'), reset: $('#btn-reset'),
+      tabs: document.querySelectorAll('.tab'),
+      dots: document.querySelectorAll('#dots .dot'), sessionLabel: $('#session-label'),
+      inputs: { focus: $('#set-focus'), short: $('#set-short'), long: $('#set-long') }
+    };
+    els.ring.style.strokeDasharray = CIRC;
+
+    const fmt = (ms) => {
+      const s = Math.ceil(ms / 1000);
+      return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+    };
+
+    function nextMode() {
+      if (mode !== 'focus') return 'focus';
+      return (sessions + 1) % 4 === 0 ? 'long' : 'short';
+    }
+
+    function render() {
+      const text = fmt(remaining);
+      els.time.textContent = text;
+      document.title = (running || remaining !== total ? text + ' · ' : '') + MODES[mode].label + ' — Focus Cockpit';
+
+      const elapsed = total ? 1 - remaining / total : 0;
+      els.ring.style.strokeDashoffset = CIRC * (1 - elapsed);
+
+      const state = running ? 'running' : (remaining !== total ? 'paused' : 'idle');
+      els.status.dataset.state = state;
+      els.status.textContent = { running: 'Running', paused: 'Paused', idle: 'Ready' }[state];
+      els.next.textContent = 'Up next: ' + MODES[nextMode()].label.toLowerCase();
+
+      els.start.disabled = running;
+      els.start.textContent = state === 'paused' ? 'Resume' : 'Start';
+      els.pause.disabled = !running;
+      els.reset.disabled = state === 'idle';
+
+      document.body.dataset.mode = mode;
+      els.tabs.forEach(t => t.setAttribute('aria-selected', String(t.dataset.mode === mode)));
+
+      const filled = sessions % 4;
+      els.dots.forEach((d, i) => d.classList.toggle('on', i < filled));
+      els.sessionLabel.textContent = `${sessions} focus session${sessions === 1 ? '' : 's'} today`;
+    }
+
+    function stopInterval() { clearInterval(interval); interval = null; }
+
+    function tick() {
+      remaining = Math.max(0, endAt - Date.now());
+      if (remaining === 0) complete(); else render();
+    }
+
+    function start() {
+      if (running) return;
+      Mixer.context();                         // unlock audio inside the user gesture so the chime can play later
+      if (remaining <= 0) remaining = total;
+      endAt = Date.now() + remaining;
+      running = true;
+      stopInterval();
+      interval = setInterval(tick, 200);
+      render();
+    }
+
+    function pause() {
+      if (!running) return;
+      remaining = Math.max(0, endAt - Date.now());
+      running = false;
+      stopInterval();
+      render();
+    }
+
+    function toggle() { running ? pause() : start(); }
+
+    function reset() {
+      running = false;
+      stopInterval();
+      remaining = total;
+      render();
+    }
+
+    function setMode(next) {
+      mode = next;
+      total = durations[mode] * 60000;
+      reset();
+    }
+
+    function complete() {
+      const finished = mode;
+      running = false;
+      stopInterval();
+      remaining = 0;
+
+      if (finished === 'focus') {
+        sessions += 1;
+        Store.set('sessions', { date: todayKey(), count: sessions });
+      }
+      chime();
+
+      // Move to the next phase (but wait for the user to press Start).
+      const upcoming = finished === 'focus' ? ((sessions % 4 === 0) ? 'long' : 'short') : 'focus';
+      toast(finished === 'focus'
+        ? `Focus complete — time for a ${MODES[upcoming].label.toLowerCase()}.`
+        : 'Break over — ready to focus?');
+      setMode(upcoming);
+    }
+
+    // --- wiring
+    els.start.addEventListener('click', start);
+    els.pause.addEventListener('click', pause);
+    els.reset.addEventListener('click', reset);
+    els.tabs.forEach(t => t.addEventListener('click', () => setMode(t.dataset.mode)));
+
+    for (const k in els.inputs) {
+      const input = els.inputs[k];
+      input.value = durations[k];
+      input.addEventListener('change', () => {
+        const [lo, hi] = MODES[k].limits;
+        durations[k] = clamp(Math.round(num(input.value, durations[k])), lo, hi);
+        input.value = durations[k];
+        Store.set('durations', durations);
+        // Apply immediately unless a countdown is in progress for this mode.
+        if (k === mode && !running) { total = durations[k] * 60000; remaining = total; }
+        render();
+      });
+    }
+
+    // Recompute immediately when returning to a throttled background tab.
+    document.addEventListener('visibilitychange', () => { if (running && !document.hidden) tick(); });
+
+    render();
+    return { toggle, reset };
+  })();
+
+  /* ==========================================================================
+     TASKS — add / complete / delete, auto-saved to localStorage
+     ========================================================================== */
+  const Tasks = (() => {
+    const form = $('#task-form');
+    const input = $('#task-input');
+    const list = $('#task-list');
+    const empty = $('#task-empty');
+    const count = $('#task-count');
+    const clearBtn = $('#task-clear');
+
+    // Validate whatever was stored; ignore malformed entries.
+    let tasks = (Store.get('tasks', []) || [])
+      .filter(t => t && typeof t.text === 'string')
+      .map(t => ({ id: String(t.id || Date.now() + Math.random()), text: t.text.slice(0, 200), done: !!t.done }));
+
+    const save = () => Store.set('tasks', tasks);
+
+    function render() {
+      list.textContent = '';
+      for (const t of tasks) {
+        const li = document.createElement('li');
+        li.className = 'task' + (t.done ? ' done' : '');
+        li.dataset.id = t.id;
+
+        const label = document.createElement('label');
+        label.className = 'check';
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = t.done;
+        cb.setAttribute('aria-label', 'Mark complete');
+        const box = document.createElement('span');
+        box.className = 'box';
+        label.append(cb, box);
+
+        const text = document.createElement('span');
+        text.className = 'task-text';
+        text.textContent = t.text;                 // textContent => no HTML injection possible
+
+        const del = document.createElement('button');
+        del.className = 'icon-btn del';
+        del.type = 'button';
+        del.setAttribute('aria-label', 'Delete task');
+        del.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+
+        li.append(label, text, del);
+        list.appendChild(li);
+      }
+
+      const remaining = tasks.filter(t => !t.done).length;
+      const doneCount = tasks.length - remaining;
+      empty.hidden = tasks.length > 0;
+      count.textContent = `${remaining} remaining`;
+      clearBtn.disabled = doneCount === 0;
+    }
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = input.value.trim();
+      if (!text) return;
+      tasks.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), text, done: false });
+      input.value = '';
+      save(); render();
+    });
+
+    // Event delegation for checkbox + delete.
+    list.addEventListener('change', (e) => {
+      if (!e.target.matches('input[type="checkbox"]')) return;
+      const id = e.target.closest('.task').dataset.id;
+      const t = tasks.find(x => x.id === id);
+      if (t) { t.done = e.target.checked; save(); render(); }
+    });
+    list.addEventListener('click', (e) => {
+      const btn = e.target.closest('.del');
+      if (!btn) return;
+      const id = btn.closest('.task').dataset.id;
+      tasks = tasks.filter(x => x.id !== id);
+      save(); render();
+    });
+    clearBtn.addEventListener('click', () => { tasks = tasks.filter(t => !t.done); save(); render(); });
+
+    // Esc leaves the input so shortcuts work again.
+    input.addEventListener('keydown', (e) => { if (e.key === 'Escape') input.blur(); });
+
+    render();
+  })();
+
+  /* ==========================================================================
+     KEYBOARD SHORTCUTS — Space: start/pause · R: reset
+     Ignored while typing in a text field (or with modifier keys held).
+     ========================================================================== */
+  (() => {
+    const TEXT_TYPES = ['text', 'search', 'number', 'email', 'url', 'password', 'tel'];
+    const isTyping = (el) => !!el && (
+      el.isContentEditable ||
+      el.tagName === 'TEXTAREA' ||
+      el.tagName === 'SELECT' ||
+      (el.tagName === 'INPUT' && TEXT_TYPES.includes((el.type || 'text').toLowerCase()))
+    );
+
+    document.addEventListener('keydown', (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
+
+      if (e.code === 'Space') {
+        e.preventDefault();                 // also stops page scroll / double-activating a focused button
+        if (!e.repeat) Timer.toggle();
+      } else if (e.key === 'r' || e.key === 'R') {
+        if (!e.repeat) Timer.reset();
+      }
+    });
+
+    // Some browsers fire a button's "click" on Space *keyup*; suppress that too.
+    document.addEventListener('keyup', (e) => {
+      if (e.code === 'Space' && !e.ctrlKey && !e.metaKey && !e.altKey && !isTyping(e.target)) e.preventDefault();
+    });
+  })();
+})();
+</script>
+</body>
+</html>
